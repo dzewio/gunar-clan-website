@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Glyph</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+/* Layout concept: two-column workbench — left: ask/reason console, right: shared training ledger. Stacks to one column under 760px. */
+:root{
+  --bg:#f3f4f7; --surface:#ffffff; --surface-2:#eceef3; --text:#15171c; --text-dim:#5a5f6c;
+  --accent:#9a5e07; --accent-soft:#f3e3c8; --border:#dadde4; --good:#1f8a5f; --good-soft:#dff3ea;
+  --warn:#b23b3b; --warn-soft:#f8e3e1;
+  --font-display:'Space Grotesk', system-ui, sans-serif; --font-body:'Inter', system-ui, sans-serif; --font-mono:'JetBrains Mono', ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1016; --surface:#171a22; --surface-2:#1e222c; --text:#e9eaef; --text-dim:#9ba0af;
+    --accent:#ffb454; --accent-soft:#3a2c13; --border:#2a2f3b; --good:#4ddb97; --good-soft:#163227;
+    --warn:#ff7a7a; --warn-soft:#3a1d1d; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1016; --surface:#171a22; --surface-2:#1e222c; --text:#e9eaef; --text-dim:#9ba0af;
+  --accent:#ffb454; --accent-soft:#3a2c13; --border:#2a2f3b; --good:#4ddb97; --good-soft:#163227;
+  --warn:#ff7a7a; --warn-soft:#3a1d1d; color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+body{background:var(--bg); color:var(--text); font-family:var(--font-body); line-height:1.45}
+.wrap{
+  max-width:1080px; margin:0 auto;
+  padding-left:max(16px, env(safe-area-inset-left,0px));
+  padding-right:max(16px, env(safe-area-inset-right,0px));
+  padding-block:28px 48px;
+}
+header.top{display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:10px 16px; margin-bottom:22px}
+h1{font-family:var(--font-display); font-weight:700; font-size:clamp(1.7rem,4vw,2.3rem); margin:0; letter-spacing:-0.01em; text-wrap:balance}
+.tagline{color:var(--text-dim); font-size:0.95rem; margin-top:4px}
+.stat-chip{
+  font-family:var(--font-mono); font-size:0.78rem; color:var(--accent); background:var(--accent-soft);
+  border-radius:999px; padding:6px 12px; white-space:nowrap; border:1px solid var(--border);
+}
+.grid{display:grid; grid-template-columns: 1.15fr 0.85fr; gap:20px; align-items:start}
+@media (max-width:760px){ .grid{grid-template-columns:1fr} }
+.card{
+  background:var(--surface); border:1px solid var(--border); border-radius:14px;
+  padding:20px; min-width:0;
+}
+.card + .card{margin-top:16px}
+h2{font-family:var(--font-display); font-weight:600; font-size:1.05rem; margin:0 0 4px}
+.card-sub{color:var(--text-dim); font-size:0.85rem; margin:0 0 16px}
+label{display:block; font-size:0.8rem; color:var(--text-dim); margin-bottom:6px; font-weight:500}
+input[type=text], textarea{
+  width:100%; font-family:var(--font-body); font-size:0.95rem; color:var(--text);
+  background:var(--surface-2); border:1px solid var(--border); border-radius:9px;
+  padding:10px 12px; resize:vertical;
+}
+input[type=text]:focus, textarea:focus, button:focus-visible{
+  outline:2px solid var(--accent); outline-offset:1px;
+}
+textarea{min-height:64px}
+.field{margin-bottom:12px}
+button{
+  font-family:var(--font-body); font-weight:600; font-size:0.9rem; cursor:pointer;
+  border-radius:9px; border:1px solid transparent; padding:10px 16px;
+}
+button.primary{background:var(--accent); color:#1a1200}
+button.primary:hover{filter:brightness(1.06)}
+button.ghost{background:transparent; border-color:var(--border); color:var(--text)}
+button:disabled{opacity:0.5; cursor:default}
+.ask-row{display:flex; gap:8px; flex-wrap:wrap}
+.ask-row input{flex:1 1 220px; min-width:0}
+.trace{margin-top:18px; display:flex; flex-direction:column; gap:12px}
+.step{
+  opacity:0; transform:translateY(4px); animation:stepIn .32s ease forwards;
+  border-left:2px solid var(--border); padding-left:12px;
+}
+@media (prefers-reduced-motion: reduce){ .step{animation:none; opacity:1; transform:none} }
+@keyframes stepIn{to{opacity:1; transform:none}}
+.step-label{font-size:0.72rem; letter-spacing:.04em; text-transform:uppercase; color:var(--text-dim); margin-bottom:6px; font-weight:600}
+.tokens{display:flex; flex-wrap:wrap; gap:6px}
+.chip{
+  font-family:var(--font-mono); font-size:0.78rem; background:var(--surface-2);
+  border:1px solid var(--border); border-radius:6px; padding:3px 8px;
+}
+.cand{display:flex; align-items:center; gap:10px; margin-bottom:8px; min-width:0}
+.cand .q{flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:0.88rem}
+.cand .bar-track{flex:0 0 90px; height:6px; background:var(--surface-2); border-radius:3px; overflow:hidden}
+.cand .bar-fill{height:100%; background:var(--text-dim); border-radius:3px}
+.cand.winner .bar-fill{background:var(--accent)}
+.cand .pct{flex:0 0 38px; font-family:var(--font-mono); font-size:0.78rem; color:var(--text-dim); text-align:right}
+.confidence-line{display:flex; align-items:center; gap:10px}
+.conf-badge{
+  font-family:var(--font-mono); font-size:0.78rem; border-radius:999px; padding:3px 10px;
+}
+.conf-badge.good{background:var(--good-soft); color:var(--good)}
+.conf-badge.warn{background:var(--warn-soft); color:var(--warn)}
+.answer-bubble{
+  background:var(--surface-2); border-radius:10px; padding:14px 16px; font-size:0.98rem;
+  border-left:3px solid var(--accent);
+}
+.answer-bubble.unsure{border-left-color:var(--warn)}
+.draft-bubble{background:var(--surface-2); border-radius:10px; padding:14px 16px; font-size:0.98rem; border-left:3px solid var(--good); margin-top:10px}
+.ai-row{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px}
+.ai-note{font-size:0.78rem; color:var(--text-dim); margin-top:8px}
+.empty{color:var(--text-dim); font-size:0.9rem; padding:10px 2px}
+.example-list{display:flex; flex-direction:column; gap:10px; max-height:420px; overflow-y:auto; padding-right:2px; margin-top:4px}
+.example{border:1px solid var(--border); border-radius:10px; padding:10px 12px; min-width:0}
+.example .q{font-weight:600; font-size:0.88rem; margin-bottom:3px}
+.example .a{color:var(--text-dim); font-size:0.85rem}
+.example .meta{display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:8px}
+.example .by{font-size:0.72rem; color:var(--text-dim); font-family:var(--font-mono)}
+.example .del{font-size:0.72rem; color:var(--warn); background:none; border:none; padding:2px 4px}
+.banner{
+  font-size:0.82rem; border-radius:9px; padding:10px 12px; margin-bottom:16px; border:1px solid var(--border);
+  background:var(--surface-2); color:var(--text-dim);
+}
+details.about{margin-top:18px; font-size:0.85rem; color:var(--text-dim)}
+details.about summary{cursor:pointer; font-weight:600; color:var(--text)}
+details.about p{margin:8px 0 0}
+code.inline{font-family:var(--font-mono); background:var(--surface-2); padding:1px 5px; border-radius:4px}
+input:disabled, textarea:disabled{opacity:0.55; cursor:not-allowed}
+.modal-backdrop{position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; padding:16px; z-index:50}
+.modal{background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:20px; max-width:380px; width:100%; max-height:90vh; overflow-y:auto}
+.modal h3{font-family:var(--font-display); margin:0 0 4px; font-size:1.1rem}
+.modal .sub{color:var(--text-dim); font-size:0.82rem; margin:0 0 14px}
+.tabs{display:flex; gap:6px; margin-bottom:14px; border-bottom:1px solid var(--border)}
+.tab{background:none; border:none; padding:8px 10px; font-size:0.85rem; color:var(--text-dim); font-weight:600; border-bottom:2px solid transparent; cursor:pointer}
+.tab.active{color:var(--accent); border-bottom-color:var(--accent)}
+.role-badge{font-family:var(--font-mono); font-size:0.76rem; border-radius:999px; padding:4px 10px; background:var(--accent-soft); color:var(--accent); border:1px solid var(--border); white-space:nowrap}
+.gear-btn{background:none; border:1px solid var(--border); border-radius:9px; padding:6px 10px; cursor:pointer; color:var(--text); font-size:0.85rem}
+.console-row{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px}
+.console-row input{flex:1 1 260px; min-width:0}
+.locked-note{font-size:0.82rem; color:var(--text-dim); padding:10px; border:1px dashed var(--border); border-radius:9px; margin-bottom:12px}
+.modal .err{color:var(--warn); font-size:0.82rem; margin-top:6px}
+.btn-row{display:flex; gap:8px; flex-wrap:wrap}
+select{font-family:var(--font-body); font-size:0.95rem}
+.ai-note.ok{color:var(--good)}
+.ai-note.bad{color:var(--warn)}
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Glyph</h1>
+      <div class="tagline">Командный ИИ: вы учите его примерами, он рассуждает вслух и выбирает ответ</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <span class="role-badge" id="roleBadge">гость</span>
+      <button class="ghost" id="logoutBtn" type="button" style="display:none;padding:5px 10px;font-size:0.78rem">Выйти</button>
+      <button class="gear-btn" id="settingsBtn" type="button" title="Настройки">⚙ Войти</button>
+      <div class="stat-chip" id="statChip">примеров: —</div>
+    </div>
+  </header>
+
+  <div id="modeBanner" class="banner" hidden></div>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>Спросить Glyph</h2>
+        <p class="card-sub">Он разбирает вопрос на токены, сравнивает их с обученными примерами и показывает, как принял решение.</p>
+        <div class="ask-row">
+          <input type="text" id="askInput" placeholder="Например: как перезапустить сервер клана?">
+          <button class="primary" id="askBtn">Спросить</button>
+        </div>
+        <div class="trace" id="trace"></div>
+      </div>
+
+      <details class="about">
+        <summary>Как Glyph рассуждает</summary>
+        <p>Это простой, но настоящий алгоритм, а не иллюзия: каждый обученный пример превращается в вектор ключевых слов (TF‑IDF). Вопрос превращается в такой же вектор, и Glyph меряет косинусное сходство с каждым примером — это и есть шаги, которые вы видите выше. Побеждает ближайший пример; если сходство слишком низкое, Glyph честно говорит, что не уверен, вместо того чтобы придумывать ответ.</p>
+        <p>Чем больше команда добавляет примеров справа, тем точнее и увереннее становятся ответы — это и есть «обучение».</p>
+        <p>Арифметику Glyph не заучивает, а считает: после «1+1=2» он сам ответит и на «1+1+1». Неверные равенства (например «1+1=3») в память не попадают. Можно учить значениям: в консоли «x = 5», затем спросить «x + 2».</p>
+        <p>Кнопки «✨» зовут на помощь большую языковую модель (Claude) прямо из страницы, без ключей и серверов: она предлагает черновик ответа или другие формулировки вопроса, а вы сами решаете, сохранять ли это в базу Glyph. Решение всегда за человеком — Glyph отвечает только тому, чему его реально научили.</p>
+        <p>Справа сверху — кнопка «⚙»: по общему паролю роли (стажёр / сокомандник / командир команды / владелец) или по личному логину открывается нужный уровень доступа. Без ранга доступно только обращение к Glyph: примеры и обучение скрыты. «Стажёр» может только добавлять примеры; «сокомандник» — добавлять и удалять; «командир» — добавлять и удалять примеры; «владелец» — все функции, включая скачивание и загрузку всей памяти. Это разграничение — для порядка внутри команды, а не техническая защита: любой, у кого есть доступ к странице, может прочитать её код.</p>
+      </details>
+    </div>
+
+    <div>
+      <div class="card locked-note" id="trainLockNote" hidden>Без ранга доступно только обращение к Glyph. Чтобы видеть и добавлять примеры, войдите — кнопка «⚙» сверху справа.</div>
+      <div class="card" id="trainCard" hidden>
+        <h2>Обучение</h2>
+        <p class="card-sub">Примеры общие для всей команды — добавленные здесь сразу доступны всем, кто откроет эту страницу.</p>
+        <div class="console-row">
+          <input type="text" id="consoleInput" placeholder="вопрос => ответ, например: как выдать роль => Открой панель → Участники → назначь роль">
+          <button class="primary" id="consoleLearnBtn" type="button">Выучить</button>
+        </div>
+        <div class="ai-note" id="consoleFeedback"></div>
+        <div class="field">
+          <label for="trainQ">Вопрос</label>
+          <textarea id="trainQ" placeholder="Как выдать роль в клане?"></textarea>
+        </div>
+        <div class="field">
+          <label for="trainA">Правильный ответ</label>
+          <textarea id="trainA" placeholder="Открой панель ГуНаР → Участники → выбери игрока → назначь роль."></textarea>
+        </div>
+        <div class="field">
+          <label for="trainTag">Категория (необязательно)</label>
+          <input type="text" id="trainTag" placeholder="клан-панель">
+        </div>
+        <div class="field" id="aiAugmentWrap" hidden>
+          <button class="ghost" type="button" id="augmentBtn">✨ Другие формулировки вопроса (ИИ)</button>
+          <div id="augmentResult"></div>
+        </div>
+        <div class="ai-note" id="trainFeedback" role="status"></div>
+        <button class="primary" id="trainBtn">Добавить пример</button>
+      </div>
+
+      <div class="card" id="memoryCard" hidden>
+        <h2>Память Glyph</h2>
+        <p class="card-sub">Только для владельца: резервная копия всех обученных примеров и загрузка их обратно.</p>
+        <div class="btn-row">
+          <button class="primary" id="exportJsonBtn" type="button">Скачать JSON</button>
+          <button class="ghost" id="exportCsvBtn" type="button">Скачать CSV</button>
+          <button class="ghost" id="importBtn" type="button">Загрузить из JSON</button>
+          <input type="file" id="importFile" accept=".json,application/json" hidden>
+        </div>
+        <div class="ai-note" id="memoryFeedback" role="status"></div>
+      </div>
+
+      <div class="card" id="examplesCard" hidden>
+        <h2>Обученные примеры</h2>
+        <div class="example-list" id="exampleList">
+          <div class="empty">Загружаю…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="authModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Аккаунт Glyph">
+    <h3>Аккаунт Glyph</h3>
+    <p class="sub">Вход по общему паролю роли или по личному логину команды.</p>
+    <div class="tabs">
+      <button class="tab active" type="button" data-tab="login">Вход</button>
+      <button class="tab" type="button" data-tab="register">Регистрация</button>
+    </div>
+    <div id="loginTab">
+      <div class="field"><label for="loginRole">Роль</label>
+        <select id="loginRole" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid var(--border);background:var(--surface-2);color:var(--text)">
+          <option value="стажёр">Стажёр</option>
+          <option value="сокомандник">Сокомандник</option>
+          <option value="командир">Командир команды</option>
+          <option value="владелец">Владелец</option>
+        </select>
+      </div>
+      <div class="field"><label for="loginUser">Имя (для личного входа)</label><input type="text" id="loginUser" placeholder="необязательно для общего пароля роли"></div>
+      <div class="field"><label for="loginPass">Пароль</label><input type="password" id="loginPass" autocomplete="current-password"></div>
+      <div class="err" id="loginErr" hidden></div>
+      <button class="primary" id="loginBtn" type="button" style="margin-top:6px;width:100%">Войти</button>
+    </div>
+    <div id="registerTab" hidden>
+      <div class="field"><label for="regUser">Имя пользователя</label><input type="text" id="regUser"></div>
+      <div class="field"><label for="regPass">Пароль</label><input type="password" id="regPass" autocomplete="new-password"></div>
+      <div class="field"><label for="regCode">Код повышения роли (если выдал командир/владелец)</label><input type="password" id="regCode" placeholder="необязательно" autocomplete="off"></div>
+      <div class="field"><label for="botA">Проверка на бота: сколько будет <strong id="botQ" style="color:var(--accent);font-family:var(--font-mono)">…</strong> ?</label><input type="text" id="botA" inputmode="numeric" autocomplete="off" placeholder="введите число"></div>
+      <div class="err" id="regErr" hidden></div>
+      <button class="primary" id="regBtn" type="button" style="margin-top:4px;width:100%">Зарегистрироваться</button>
+    </div>
+    <button class="ghost" id="closeModalBtn" type="button" style="margin-top:14px;width:100%">Закрыть</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- tokenizing / similarity engine ----------
+  const STOP = new Set(('как что где когда мне нам это эта этот эти для при про над под или если чтобы можно нужно ли же бы ' +
+    'на в во не по из за от до со об о у к с и а но я мы он она они там тут ещё еще the a an of to is').split(/\s+/));
+  const ENDINGS = /(ами|ями|ого|его|ому|ему|ыми|ими|ов|ев|ей|ом|ем|ам|ям|ах|ях|ою|ею|ия|ие|ию|ий|ый|ой|ая|яя|ое|ее|ые|ть|ти|ет|ут|ют|ит|ат|ят|ла|ли|ло|а|я|у|ю|ы|и|е|о|ь)$/;
+  function stem(w){
+    if(w.length <= 4) return w;
+    const m = w.replace(ENDINGS, '');
+    return m.length >= 3 ? m : w;
+  }
+  // NFC (not NFKD): NFKD would split «й»/«ё» into base letter + combining mark and tear words apart.
+  function tokenize(s){
+    const words = (s||'').toLowerCase().normalize('NFC').replace(/ё/g,'е')
+      .replace(/[^\p{L}\p{N}\s]+/gu,' ')
+      .split(/\s+/).filter(Boolean);
+    let useful = words.filter(w => !STOP.has(w));
+    if(!useful.length) useful = words;   // a question made only of stop-words still gets compared
+    return useful.map(w => ({ w, s: stem(w) }));
+  }
+  function buildModel(examples){
+    const toksArr = examples.map(e => tokenize(e.q).map(t=>t.s));
+    const df = new Map();
+    toksArr.forEach(toks => { new Set(toks).forEach(t => df.set(t,(df.get(t)||0)+1)); });
+    const N = examples.length;
+    function idf(t){ return Math.log((1+N)/(1+(df.get(t)||0))) + 1; }
+    function vectorOf(toks){
+      const tf = new Map();
+      toks.forEach(t => tf.set(t,(tf.get(t)||0)+1));
+      const v = new Map();
+      if(toks.length) tf.forEach((c,t) => v.set(t, (c/toks.length) * idf(t)));
+      return v;
+    }
+    return { vectors: toksArr.map(vectorOf), vectorOf };
+  }
+  let modelCache = null;
+  function getModel(){ return modelCache || (modelCache = buildModel(examples)); }
+  function cosine(a,b){
+    let dot=0, na=0, nb=0;
+    a.forEach((v,k)=>{ na += v*v; if(b.has(k)) dot += v*b.get(k); });
+    b.forEach(v=>{ nb += v*v; });
+    if(!na || !nb) return 0;
+    return dot/(Math.sqrt(na)*Math.sqrt(nb));
+  }
+  function escapeHtml(s){
+    return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---------- math engine: Glyph computes by rules instead of memorizing phrases ----------
+  function mathNormalize(s){
+    return (s||'').toLowerCase().replace(/ё/g,'е')
+      .replace(/сколько будет|сколько получится|что такое|посчитай|вычисли|реши/g,' ')
+      .replace(/умножить на|помножить на|умножить/g,'*').replace(/разделить на|поделить на/g,'/')
+      .replace(/в степени/g,'^').replace(/плюс/g,'+').replace(/минус/g,'-')
+      .replace(/[×·]/g,'*').replace(/[÷:]/g,'/').replace(/[−–—]/g,'-')
+      .replace(/(\d),(\d)/g,'$1.$2').replace(/[=?\s]+$/,'').trim();
+  }
+  // Names taught like «x = 5» (an example whose question is one word and whose answer is a number)
+  function knownConsts(){
+    const c = {};
+    (examples||[]).forEach(e=>{
+      const k = String(e.q||'').trim().toLowerCase(), t = String(e.a||'').trim().replace(',','.');
+      if(/^[a-zа-я]{1,20}$/.test(k) && t !== '' && isFinite(Number(t))) c[k] = Number(t);
+    });
+    return c;
+  }
+  function calcExpr(src, plain){
+    const s = mathNormalize(src), consts = knownConsts();
+    const toks = s.match(/\d+(?:\.\d+)?|[a-zа-я]+|[-+*\/^()]|\S/g) || [];
+    if(!toks.length || (!plain && !toks.some(t=>/^[-+*\/^]$/.test(t)))) return { ok:false };
+    let i = 0;
+    const fail = () => { throw new Error('bad'); };
+    function atom(){
+      const t = toks[i++];
+      if(t === undefined) fail();
+      if(/^\d/.test(t)) return Number(t);
+      if(t === '('){ const v = sum(); if(toks[i++] !== ')') fail(); return v; }
+      if(t === '-') return -pow();
+      if(t === '+') return pow();
+      if(Object.prototype.hasOwnProperty.call(consts, t)) return consts[t];
+      fail();
+    }
+    function pow(){ const b = atom(); if(toks[i] === '^'){ i++; return Math.pow(b, pow()); } return b; }
+    function prod(){
+      let v = pow();
+      while(toks[i] === '*' || toks[i] === '/'){
+        const o = toks[i++], r = pow();
+        if(o === '/' && r === 0) throw new Error('div0');
+        v = o === '*' ? v*r : v/r;
+      }
+      return v;
+    }
+    function sum(){
+      let v = prod();
+      while(toks[i] === '+' || toks[i] === '-'){ const o = toks[i++], r = prod(); v = o === '+' ? v+r : v-r; }
+      return v;
+    }
+    try{
+      const v = sum();
+      if(i !== toks.length || !isFinite(v)) fail();
+      return { ok:true, value: Math.round(v*1e10)/1e10, expr:s, toks };
+    }catch(e){ return { ok:false, div0: e.message === 'div0' }; }
+  }
+  // «1+1=2» or «x = 5» -> {q,a}; null if the right side cannot be computed
+  function eqParse(raw){
+    const i = raw.indexOf('=');
+    if(i < 1 || raw[i+1] === '>') return null;
+    const l = raw.slice(0,i).trim(), r = calcExpr(raw.slice(i+1), true);
+    if(!r.ok) return null;
+    if(/^[a-zа-яё]{1,20}$/i.test(l)) return { q:l.toLowerCase(), a:String(r.value) };
+    return calcExpr(l).ok ? { q:l, a:String(r.value) } : null;
+  }
+
+  // ---------- storage layer: Supabase (shared, persistent) with localStorage fallback ----------
+  const SUPABASE_URL = 'https://wdmbuyjzpxbkqrtldvdz.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_vwdRs0pOWAgMP6SvSRKAzw_oKtKu64j'; // publishable key: safe in client code, access is controlled by Supabase Row Level Security policies
+  let sb = null;
+  try{
+    if(window.supabase && window.supabase.createClient){
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    }
+  }catch(e){}
+
+  let examples = [];           // [{id,q,a,tag,ts,byName}]
+  let sharedMode = false;
+  let profilesCache = {};
+  let myId = null;
+  // Optional AI hook: the host page may define window.glyphSample(prompt) -> Promise<{text}>. Without it the ✨ buttons stay hidden.
+  let sampleFn = (typeof window.glyphSample === 'function') ? window.glyphSample : null;
+  let currentRole = null;
+  let currentUser = null;
+
+  const ROLE_HASHES = {
+    'стажёр': '33b1b73481eed81e8662f8f7fc9ef42ae75e72c66dd3e73f240ce919d00299dd',
+    'сокомандник': 'c22609acd20e8d014e2e1acf918540c3b86ad47d8bccb92e9a8ece8097d43d7b',
+    'командир': '41be8161ad27a400ba346852632295ba13d908a121cc5020c367a26169b583d9',
+    'владелец': '82ee4243a487f7b6b9ffadfe7ef738461f148bf6dbe3a9d4ad261c044c403a33'
+  };
+  const ROLE_RANK = { 'стажёр':1, 'сокомандник':2, 'командир':3, 'владелец':4 };
+  const MIN_TRAIN_ROLE = 'стажёр';   // lowest role allowed to teach Glyph
+  const MIN_DELETE_ROLE = 'сокомандник'; // lowest role allowed to delete examples
+  const MAX_Q = 300, MAX_A = 2000, MAX_TAG = 40;
+
+  // Pure-JS SHA-256 fallback for contexts without window.crypto.subtle
+  // (e.g. a page opened directly from disk as a file:// URL, which many
+  // browsers don't treat as a "secure context"). Operates on a byte-string
+  // (one char = one byte); sha256Hex() below feeds it UTF-8 bytes so results
+  // match crypto.subtle.digest('SHA-256', ...) for the same input.
+  function sha256Fallback(bytesStr){
+    function rrot(v,a){ return (v>>>a) | (v<<(32-a)); }
+    const maxWord = Math.pow(2,32);
+    let i,j;
+    const words = [];
+    const asciiBitLength = bytesStr.length*8;
+    let hash = sha256Fallback.h, k = sha256Fallback.k;
+    if(!hash){
+      hash = sha256Fallback.h = [];
+      k = sha256Fallback.k = [];
+      const isComposite = {};
+      let primeCounter = 0;
+      for(let candidate=2; primeCounter<64; candidate++){
+        if(!isComposite[candidate]){
+          for(i=0;i<313;i+=candidate) isComposite[i]=candidate;
+          hash[primeCounter] = (Math.pow(candidate,0.5)*maxWord)|0;
+          k[primeCounter++] = (Math.pow(candidate,1/3)*maxWord)|0;
+        }
+      }
+    } else {
+      hash = hash.slice(0,8);
+    }
+    let str = bytesStr + '\x80';
+    while(str.length % 64 - 56) str += '\x00';
+    for(i=0;i<str.length;i++){
+      const c = str.charCodeAt(i);
+      words[i>>2] |= c << ((3-i)%4)*8;
+    }
+    words[words.length] = Math.floor(asciiBitLength/maxWord);
+    words[words.length] = asciiBitLength;
+
+    for(j=0;j<words.length;){
+      const w = words.slice(j, j+=16);
+      const oldHash = hash;
+      hash = hash.slice(0,8);
+      for(i=0;i<64;i++){
+        const w15 = w[i-15], w2 = w[i-2];
+        const a = hash[0], e = hash[4];
+        const t1 = hash[7]
+          + (rrot(e,6) ^ rrot(e,11) ^ rrot(e,25))
+          + ((e & hash[5]) ^ ((~e) & hash[6]))
+          + k[i]
+          + (w[i] = (i<16) ? w[i] : (
+              (w[i-16] + (rrot(w15,7) ^ rrot(w15,18) ^ (w15>>>3)) + w[i-7] + (rrot(w2,17) ^ rrot(w2,19) ^ (w2>>>10)))|0
+            ));
+        const t2 = (rrot(a,2) ^ rrot(a,13) ^ rrot(a,22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+        hash = [(t1+t2)|0].concat(hash);
+        hash[4] = (hash[4]+t1)|0;
+      }
+      for(i=0;i<8;i++) hash[i] = (hash[i]+oldHash[i])|0;
+    }
+    let result = '';
+    for(i=0;i<8;i++){
+      for(j=3;j+1;j--){
+        const b = (hash[i]>>(j*8)) & 255;
+        result += (b<16?'0':'') + b.toString(16);
+      }
+    }
+    return result;
+  }
+  async function sha256Hex(str){
+    try{
+      if(window.crypto && window.crypto.subtle && window.crypto.subtle.digest){
+        const enc = new TextEncoder().encode(str);
+        const buf = await window.crypto.subtle.digest('SHA-256', enc);
+        return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+      }
+    }catch(e){}
+    // Fall back to the pure-JS implementation, fed the same UTF-8 bytes.
+    return sha256Fallback(unescape(encodeURIComponent(str)));
+  }
+  function rank(role){ return ROLE_RANK[role]||0; }
+  function can(minRole){ return rank(currentRole) >= rank(minRole); }
+  function hasRank(){ return rank(currentRole) > 0; }   // no rank = guest: may only ask Glyph
+  function loadSession(){
+    try{
+      const raw = localStorage.getItem('glyph_session');
+      if(raw){ const s = JSON.parse(raw); currentRole = s.role||null; currentUser = s.user||null; }
+    }catch(e){}
+  }
+  function saveSession(){
+    try{ localStorage.setItem('glyph_session', JSON.stringify({role:currentRole,user:currentUser})); }catch(e){}
+  }
+  function clearSession(){ currentRole=null; currentUser=null; try{ localStorage.removeItem('glyph_session'); }catch(e){} }
+  function updateRoleUI(){
+    const badge = document.getElementById('roleBadge');
+    const logoutBtn = document.getElementById('logoutBtn');
+    if(badge) badge.textContent = currentRole ? (currentUser ? currentUser+' · '+currentRole : currentRole) : 'гость';
+    if(logoutBtn) logoutBtn.style.display = currentRole ? 'inline-block' : 'none';
+    const allowed = can(MIN_TRAIN_ROLE);
+    ['trainCard','examplesCard'].forEach(id=>{ const el = document.getElementById(id); if(el) el.hidden = !hasRank(); });
+    ['trainQ','trainA','trainTag','trainBtn','consoleInput','consoleLearnBtn','augmentBtn'].forEach(id=>{
+      const el = document.getElementById(id);
+      if(el) el.disabled = !allowed;
+    });
+    const mc = document.getElementById('memoryCard');
+    if(mc) mc.hidden = !can('владелец');
+    const lockNote = document.getElementById('trainLockNote');
+    if(lockNote) lockNote.hidden = allowed;
+    const aw = document.getElementById('aiAugmentWrap');
+    if(aw) aw.hidden = !(sampleFn && allowed);
+    renderExamples();
+  }
+
+  const LS_KEY = 'glyph_examples_v1';
+  function lsLoad(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)||'[]'); }catch(e){ return []; } }
+  function lsSave(list){ try{ localStorage.setItem(LS_KEY, JSON.stringify(list)); }catch(e){} }
+
+  function renderExamples(){
+    modelCache = null;
+    const chip = document.getElementById('statChip');
+    if(!hasRank()){ chip.textContent = 'примеров: —'; document.getElementById('exampleList').innerHTML = ''; return; }
+    chip.textContent = 'примеров: ' + examples.length;
+    const list = document.getElementById('exampleList');
+    if(!examples.length){
+      list.innerHTML = '<div class="empty">Пока нет ни одного примера. Добавьте первый слева, чтобы Glyph начал отвечать.</div>';
+      return;
+    }
+    const sorted = examples.slice().sort((a,b)=> (b.ts||0)-(a.ts||0));
+    list.innerHTML = sorted.map(e => {
+      const byLabel = e.byName ? escapeHtml(e.byName) : (sharedMode ? (profilesCache[e.by] && profilesCache[e.by].name ? escapeHtml(profilesCache[e.by].name) : 'команда') : 'этот браузер');
+      const canDel = can(MIN_DELETE_ROLE);
+      return '<div class="example" data-id="'+escapeHtml(String(e.id))+'">'
+        + '<div class="q">'+escapeHtml(e.q)+'</div>'
+        + '<div class="a">'+escapeHtml(e.a)+'</div>'
+        + (e.tag ? '<div class="chip" style="display:inline-block;margin-top:6px">'+escapeHtml(e.tag)+'</div>' : '')
+        + '<div class="meta"><span class="by">'+byLabel+'</span>'
+        + (canDel ? '<button class="del" data-del="'+escapeHtml(String(e.id))+'">удалить</button>' : '')
+        + '</div></div>';
+    }).join('');
+    list.querySelectorAll('[data-del]').forEach(btn=>{
+      btn.addEventListener('click', ()=> removeExample(btn.getAttribute('data-del')));
+    });
+    if(sharedMode){
+      const ids = [...new Set(sorted.map(e=>e.by).filter(Boolean))];
+      if(ids.length && window.__glyphUser){
+        window.__glyphUser.profiles(ids).then(p=>{ profilesCache = Object.assign(profilesCache,p); renderExamples(); });
+      }
+    }
+  }
+
+  function mapRow(r){ return { id:r.id, q:r.q, a:r.a, tag:r.tag, ts:new Date(r.created_at).getTime(), byName:r.by_name }; }
+
+  // Reads every row (pages of 1000), so a backup is never silently truncated.
+  async function fetchAllRows(){
+    const all = [];
+    for(let from=0; ; from+=1000){
+      const { data, error } = await sb.from('examples').select('*').order('created_at', { ascending:false }).range(from, from+999);
+      if(error) throw error;
+      all.push(...(data||[]));
+      if(!data || data.length < 1000) break;
+    }
+    return all;
+  }
+  async function loadExamplesFromSupabase(){
+    if(!sb) return false;
+    try{
+      examples = (await fetchAllRows()).map(mapRow);
+      renderExamples();
+      return true;
+    }catch(e){ console.error(e); lastDbError = e; return false; }
+  }
+  let lastDbError = null;
+  function dbErrorText(e){
+    const m = (e && e.message) || String(e||'');
+    if(/invalid api key|jwt|apikey/i.test(m)) return 'Supabase отклонил ключ (Invalid API key). Проверьте SUPABASE_KEY и SUPABASE_URL в коде страницы.';
+    return m;
+  }
+
+  const norm = s => tokenize(s).map(t=>t.s).join(' ');
+  // Returns { ok:true } or { ok:false, error:'…' } so the UI can tell the person what happened.
+  async function addExample(q,a,tag){
+    if(!can(MIN_TRAIN_ROLE)) return { ok:false, error:'Нужна роль «стажёр» или выше.' };
+    q = (q||'').trim(); a = (a||'').trim(); tag = (tag||'').trim();
+    if(!q || !a) return { ok:false, error:'Нужны и вопрос, и ответ.' };
+    if(q.length > MAX_Q) return { ok:false, error:'Вопрос длиннее '+MAX_Q+' символов.' };
+    if(a.length > MAX_A) return { ok:false, error:'Ответ длиннее '+MAX_A+' символов.' };
+    if(tag.length > MAX_TAG) tag = tag.slice(0, MAX_TAG);
+    const mq = calcExpr(q);   // a wrong equation is not allowed into memory
+    if(mq.ok && /^-?\d+(?:[.,]\d+)?$/.test(a) && Number(a.replace(',','.')) !== mq.value) return { ok:false, error:'Неверно: '+q+' = '+mq.value+', а не '+a+'.' };
+    const nq = norm(q);
+    if(examples.some(e => norm(e.q) === nq && e.a.trim() === a)) return { ok:false, error:'Такой пример уже есть.' };
+    if(sharedMode && sb){
+      const { error } = await sb.from('examples').insert({ q, a, tag: tag||null, by_name: currentUser||null });
+      if(error){ console.error(error); return { ok:false, error:'Не удалось сохранить в общую базу: '+dbErrorText(error) }; }
+      await loadExamplesFromSupabase();
+    } else {
+      examples.push({ id: 'l'+Date.now()+Math.random().toString(36).slice(2), q, a, tag: tag||null, ts: Date.now(), by: null, byName: currentUser||null });
+      lsSave(examples);
+      renderExamples();
+    }
+    return { ok:true };
+  }
+  async function removeExample(id){
+    if(!can(MIN_DELETE_ROLE)) return;
+    const ex = examples.find(e=>String(e.id)===String(id));
+    if(!confirm('Удалить пример «'+(ex ? ex.q : '')+'»? Это нельзя отменить.')) return;
+    if(sharedMode && sb){
+      const { error } = await sb.from('examples').delete().eq('id', id);
+      if(error){ console.error(error); alert('Не удалось удалить: '+error.message); return; }
+      await loadExamplesFromSupabase();
+    } else {
+      examples = examples.filter(e=>String(e.id)!==String(id));
+      lsSave(examples);
+      renderExamples();
+    }
+  }
+  function say(id, text, ok){
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.textContent = text;
+    el.className = 'ai-note ' + (ok===true ? 'ok' : ok===false ? 'bad' : '');
+  }
+
+  // ---------- memory backup (owner only) ----------
+  function download(filename, mime, content){
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 1000);
+  }
+  function stamp(){ return new Date().toISOString().slice(0,10); }
+  async function currentMemory(){
+    if(sharedMode && sb) return (await fetchAllRows()).map(mapRow);   // fresh, complete copy
+    return examples.slice();
+  }
+  function toRecord(e){
+    return { q:e.q, a:e.a, tag:e.tag||'', by:e.byName||'', created:new Date(e.ts||Date.now()).toISOString() };
+  }
+  function csvCell(v){
+    let s = String(v==null?'':v);
+    if(/^[=+\-@\t\r]/.test(s)) s = "'" + s;   // stop spreadsheet formula injection
+    return '"' + s.replace(/"/g,'""') + '"';
+  }
+  async function exportMemory(kind){
+    if(!can('владелец')) return;
+    say('memoryFeedback','Готовлю файл…');
+    try{
+      const list = (await currentMemory()).sort((a,b)=>(a.ts||0)-(b.ts||0));
+      if(!list.length){ say('memoryFeedback','Память пока пуста — скачивать нечего.', false); return; }
+      const rows = list.map(toRecord);
+      if(kind==='json'){
+        download('glyph-memory-'+stamp()+'.json','application/json',
+          JSON.stringify({ app:'glyph', version:2, exportedAt:new Date().toISOString(), count:rows.length, examples:rows }, null, 2));
+      } else {
+        const head = ['q','a','tag','by','created'];
+        const csv = [head.join(',')].concat(rows.map(r=>head.map(h=>csvCell(r[h])).join(','))).join('\r\n');
+        download('glyph-memory-'+stamp()+'.csv','text/csv;charset=utf-8','\ufeff'+csv);
+      }
+      say('memoryFeedback','Скачано примеров: '+rows.length+'.', true);
+    }catch(e){
+      console.error(e);
+      say('memoryFeedback','Не получилось скачать: '+(e.message||e), false);
+    }
+  }
+  async function importMemory(file){
+    if(!can('владелец') || !file) return;
+    say('memoryFeedback','Читаю файл…');
+    try{
+      const data = JSON.parse(await file.text());
+      const arr = Array.isArray(data) ? data : data.examples;
+      if(!Array.isArray(arr)) throw new Error('в файле нет списка examples');
+      const seen = new Set(examples.map(e => norm(e.q)+'|'+e.a.trim()));
+      const fresh = [];
+      let skipped = 0;
+      arr.forEach(r=>{
+        const q = String(r && r.q || '').trim().slice(0,MAX_Q), a = String(r && r.a || '').trim().slice(0,MAX_A);
+        const tag = String(r && r.tag || '').trim().slice(0,MAX_TAG);
+        const key = norm(q)+'|'+a;
+        if(!q || !a || seen.has(key)){ skipped++; return; }
+        seen.add(key);
+        fresh.push({ q, a, tag: tag||null, by_name: (r.by ? String(r.by) : (currentUser||null)) });
+      });
+      if(!fresh.length){ say('memoryFeedback','Нечего добавлять: все '+skipped+' записей пустые или уже есть.', false); return; }
+      if(sharedMode && sb){
+        for(let i=0;i<fresh.length;i+=100){
+          const { error } = await sb.from('examples').insert(fresh.slice(i,i+100));
+          if(error) throw error;
+        }
+        await loadExamplesFromSupabase();
+      } else {
+        fresh.forEach(f=> examples.push({ id:'l'+Date.now()+Math.random().toString(36).slice(2), q:f.q, a:f.a, tag:f.tag, ts:Date.now(), byName:f.by_name }));
+        lsSave(examples); renderExamples();
+      }
+      say('memoryFeedback','Добавлено: '+fresh.length+(skipped ? ', пропущено (дубли/пустые): '+skipped : '')+'.', true);
+    }catch(e){
+      console.error(e);
+      say('memoryFeedback','Не получилось загрузить: '+(e.message||e), false);
+    }
+  }
+
+  // ---------- reasoning trace UI ----------
+  function stepEl(label, inner, delayIndex){
+    const d = document.createElement('div');
+    d.className = 'step';
+    if(!reduceMotion) d.style.animationDelay = (delayIndex*140)+'ms';
+    d.innerHTML = '<div class="step-label">'+label+'</div>' + inner;
+    return d;
+  }
+
+  function runReasoning(query){
+    const trace = document.getElementById('trace');
+    trace.innerHTML = '';
+    if(!query.trim()){ return; }
+
+    const mc = calcExpr(query);
+    if(mc.ok || mc.div0){
+      const w = document.createElement('div'); w.className = 'step';
+      if(mc.ok){
+        trace.appendChild(stepEl('1. Распознаю арифметическое выражение', '<div class="tokens">'+mc.toks.map(t=>'<span class="chip">'+escapeHtml(t)+'</span>').join('')+'</div>', 0));
+        trace.appendChild(stepEl('2. Считаю по правилам, а не ищу готовую фразу', '<div style="font-size:0.9rem;font-family:var(--font-mono)">'+escapeHtml(mc.expr)+' = '+mc.value+'</div>', 1));
+        w.innerHTML = '<div class="step-label">Ответ</div><div class="answer-bubble">'+mc.value+'</div>';
+      } else {
+        w.innerHTML = '<div class="step-label">Ответ</div><div class="answer-bubble unsure">На ноль делить нельзя.</div>';
+      }
+      trace.appendChild(w);
+      return;
+    }
+
+    if(!examples.length){
+      trace.appendChild(stepEl('Статус', '<div class="empty">Glyph ещё ничему не научен — добавьте первый пример справа, и он сможет отвечать.</div>', 0));
+      return;
+    }
+
+    const tokens = tokenize(query);
+    trace.appendChild(stepEl('1. Разбираю запрос на токены',
+      '<div class="tokens">' + (tokens.length ? tokens.map(t=>'<span class="chip" title="основа: '+escapeHtml(t.s)+'">'+escapeHtml(t.w)+'</span>').join('') : '<span class="chip">пусто</span>') + '</div>', 0));
+
+    const model = getModel();
+    const qVec = model.vectorOf(tokens.map(t=>t.s));
+    const scored = examples.map((e,i)=>({ e, score: cosine(qVec, model.vectors[i]) }))
+      .sort((a,b)=> b.score - a.score);
+    const top3 = scored.slice(0,3);
+    const maxScore = top3[0] ? top3[0].score : 0;
+
+    const candRows = top3.map((c,i)=>{
+      const pct = Math.round(c.score*100);
+      const barPct = maxScore>0 ? Math.max(4, Math.round((c.score/maxScore)*100)) : 0;
+      return '<div class="cand'+(i===0?' winner':'')+'"><div class="q">'+escapeHtml(c.e.q)+'</div>'
+        + '<div class="bar-track"><div class="bar-fill" style="width:'+barPct+'%"></div></div>'
+        + '<div class="pct">'+pct+'%</div></div>';
+    }).join('');
+    const ranked = hasRank();
+    trace.appendChild(stepEl('2. Сравниваю с обученными примерами'+(ranked ? ' ('+examples.length+')' : ''), ranked ? candRows : '<div class="empty">Сами примеры доступны только участникам с рангом.</div>', 1));
+
+    const winner = top3[0];
+    trace.appendChild(stepEl('3. Выбираю наиболее похожий пример',
+      ranked ? '<div style="font-size:0.9rem">«'+escapeHtml(winner.e.q)+'»</div>' : '<div class="empty">скрыто</div>', 2));
+
+    const THRESHOLD = 0.12;
+    const confident = winner.score >= THRESHOLD;
+    const confPct = Math.round(winner.score*100);
+    trace.appendChild(stepEl('4. Оцениваю уверенность',
+      '<div class="confidence-line"><span class="conf-badge '+(confident?'good':'warn')+'">'+confPct+'% совпадения</span>'
+      + '<span style="font-size:0.82rem;color:var(--text-dim)">'+(confident?'достаточно, чтобы ответить':'слишком мало, чтобы быть уверенным')+'</span></div>', 3));
+
+    const finalWrap = document.createElement('div');
+    finalWrap.className = 'step';
+    if(!reduceMotion) finalWrap.style.animationDelay = (4*140)+'ms';
+    if(confident){
+      finalWrap.innerHTML = '<div class="step-label">Ответ</div><div class="answer-bubble">'+escapeHtml(winner.e.a)+'</div>';
+    } else {
+      finalWrap.innerHTML = '<div class="step-label">Ответ</div>'
+        + '<div class="answer-bubble unsure">Пока не уверен в ответе на этот вопрос.'+(can(MIN_TRAIN_ROLE) ? ' Добавьте подходящий пример в разделе «Обучение» — и в следующий раз Glyph ответит увереннее.' : ' Попросите участника команды обучить Glyph.')+'</div>'
+        + '<div class="ai-row"><button class="ghost" type="button" id="aiDraftBtn">✨ Спросить ИИ-помощника</button></div>'
+        + '<div id="aiDraftHolder"></div>';
+    }
+    trace.appendChild(finalWrap);
+    const aiBtn = finalWrap.querySelector('#aiDraftBtn');
+    if(aiBtn){
+      aiBtn.addEventListener('click', ()=>{
+        const holder = document.getElementById('aiDraftHolder');
+        if(!sampleFn){
+          holder.innerHTML = '<div class="ai-note">ИИ-помощник сейчас недоступен в этом окне просмотра.</div>';
+          return;
+        }
+        requestAIDraft(query, aiBtn, holder);
+      });
+    }
+  }
+
+  async function callSample(prompt){
+    if(!sampleFn) return null;
+    try{
+      const res = await sampleFn(prompt, { modelTier: 'quick' });
+      return (res && res.text) ? res.text.trim() : null;
+    }catch(e){
+      return null;
+    }
+  }
+
+  async function requestAIDraft(query, btn, holder){
+    const origLabel = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Думаю…';
+    const prompt = 'Ты — ИИ-помощник внутри самодельного обучаемого ассистента команды по имени Glyph. '
+      + 'Коротко и по делу ответь на вопрос участника команды на русском языке (2-4 предложения, без предисловий и извинений): «' + query + '»';
+    const text = await callSample(prompt);
+    btn.disabled = false;
+    btn.textContent = origLabel;
+    if(!text){
+      holder.innerHTML = '<div class="ai-note">ИИ-помощник сейчас недоступен.</div>';
+      return;
+    }
+    holder.innerHTML = '<div class="draft-bubble">'+escapeHtml(text)+'</div>'
+      + (can(MIN_TRAIN_ROLE) ? '<div class="ai-row"><button class="ghost" type="button" id="useDraftBtn">Использовать как пример для обучения</button></div>' : '');
+    const useBtn = document.getElementById('useDraftBtn');
+    if(useBtn) useBtn.addEventListener('click', ()=>{
+      document.getElementById('trainQ').value = query;
+      document.getElementById('trainA').value = text;
+      document.getElementById('trainQ').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+    });
+  }
+
+  // ---------- wiring ----------
+  function newBotCheck(){
+    const a0 = 2+Math.floor(Math.random()*8), b0 = 2+Math.floor(Math.random()*8);
+    window.__glyphBot = { a:a0, b:b0 };
+    document.getElementById('botQ').textContent = a0+' + '+b0;
+    document.getElementById('botA').value = '';
+  }
+  newBotCheck();
+  document.getElementById('settingsBtn').addEventListener('click', ()=>{
+    document.getElementById('authModal').hidden = false;
+    newBotCheck();
+  });
+  document.getElementById('closeModalBtn').addEventListener('click', ()=>{ document.getElementById('authModal').hidden = true; });
+  document.querySelectorAll('.tab').forEach(tabBtn=>{
+    tabBtn.addEventListener('click', ()=>{
+      document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+      tabBtn.classList.add('active');
+      const which = tabBtn.getAttribute('data-tab');
+      document.getElementById('loginTab').hidden = which !== 'login';
+      document.getElementById('registerTab').hidden = which !== 'register';
+      if(which === 'register') newBotCheck();
+    });
+  });
+  document.getElementById('logoutBtn').addEventListener('click', ()=>{ clearSession(); updateRoleUI(); });
+  document.getElementById('loginBtn').addEventListener('click', async ()=>{
+    const role = document.getElementById('loginRole').value;
+    const userField = document.getElementById('loginUser').value.trim();
+    const pass = document.getElementById('loginPass').value;
+    const errEl = document.getElementById('loginErr');
+    errEl.hidden = true;
+    if(!pass){ errEl.textContent = 'Введите пароль.'; errEl.hidden = false; return; }
+    const hash = await sha256Hex(pass);
+    if(ROLE_HASHES[role] && hash === ROLE_HASHES[role]){
+      currentRole = role; currentUser = userField || null; saveSession(); updateRoleUI();
+      document.getElementById('authModal').hidden = true;
+      return;
+    }
+    if(userField && sharedMode && sb){
+      try{
+        const { data: rows } = await sb.from('accounts').select('*').eq('id', userField.toLowerCase()).limit(1);
+        const row = rows && rows[0];
+        if(row){
+          const check = await sha256Hex(pass + '|' + row.salt);
+          if(check === row.pass_hash){
+            currentRole = row.role; currentUser = row.user_name || userField; saveSession(); updateRoleUI();
+            document.getElementById('authModal').hidden = true;
+            return;
+          }
+        }
+      }catch(e){}
+    }
+    errEl.textContent = 'Неверный пароль или код роли.';
+    errEl.hidden = false;
+  });
+  document.getElementById('regBtn').addEventListener('click', async ()=>{
+    const userField = document.getElementById('regUser').value.trim();
+    const pass = document.getElementById('regPass').value;
+    const code = document.getElementById('regCode').value.trim();
+    const botAns = document.getElementById('botA').value.trim();
+    const errEl = document.getElementById('regErr');
+    errEl.hidden = true;
+    const bot = window.__glyphBot || {a:0,b:0};
+    if(!userField || !pass){ errEl.textContent = 'Укажите имя и пароль.'; errEl.hidden = false; return; }
+    if(!/^\d+$/.test(botAns) || Number(botAns) !== (bot.a+bot.b)){ errEl.textContent = 'Неверный ответ на проверку, попробуйте новый пример.'; errEl.hidden = false; newBotCheck(); return; }
+    if(!sharedMode || !sb){ errEl.textContent = 'Регистрация недоступна: общая база (Supabase) не подключена — см. жёлтую плашку вверху страницы.'; errEl.hidden = false; return; }
+    let role = 'стажёр';
+    if(code){
+      const h = await sha256Hex(code);
+      const found = Object.entries(ROLE_HASHES).find(([r,hh])=>hh===h);
+      if(found){ role = found[0]; } else { errEl.textContent = 'Код повышения не распознан.'; errEl.hidden = false; return; }
+    }
+    const uid = userField.toLowerCase().replace(/[^a-zа-яё0-9_\-]/gi,'');
+    if(!uid){ errEl.textContent = 'Недопустимое имя пользователя.'; errEl.hidden = false; return; }
+    try{
+      const { data: existingRows } = await sb.from('accounts').select('id').eq('id', uid).limit(1);
+      if(existingRows && existingRows.length){ errEl.textContent = 'Это имя уже занято.'; errEl.hidden = false; return; }
+      const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const passHash = await sha256Hex(pass + '|' + salt);
+      const { error } = await sb.from('accounts').insert({ id: uid, user_name: userField, salt, pass_hash: passHash, role });
+      if(error){ errEl.textContent = 'Не удалось зарегистрироваться: ' + dbErrorText(error); errEl.hidden = false; return; }
+      currentRole = role; currentUser = userField; saveSession(); updateRoleUI();
+      document.getElementById('authModal').hidden = true;
+    }catch(e){
+      errEl.textContent = 'Не удалось зарегистрироваться, попробуйте ещё раз.'; errEl.hidden = false;
+    }
+  });
+  document.getElementById('consoleLearnBtn').addEventListener('click', async ()=>{
+    if(!can(MIN_TRAIN_ROLE)) return;
+    const raw = document.getElementById('consoleInput').value.trim();
+    const feedback = document.getElementById('consoleFeedback');
+    if(!raw) return;
+    const btn = document.getElementById('consoleLearnBtn');
+    let q, a;
+    if(raw.includes('=>')){
+      const idx = raw.indexOf('=>');
+      q = raw.slice(0,idx).trim();
+      a = raw.slice(idx+2).trim();
+    } else if(eqParse(raw)){
+      const p = eqParse(raw); q = p.q; a = p.a;
+    } else if(sampleFn){
+      const origLabel = btn.textContent;
+      btn.disabled = true; btn.textContent = 'Думаю…';
+      const prompt = 'Из этой фразы выдели вопрос и ответ для базы обучения ассистента. '
+        + 'Ответь строго в две строки, без пояснений:\nВОПРОС: ...\nОТВЕТ: ...\n\nФраза: ' + raw;
+      const text = await callSample(prompt);
+      btn.disabled = false; btn.textContent = origLabel;
+      if(text){
+        const qm = text.match(/ВОПРОС:\s*(.+)/i);
+        const am = text.match(/ОТВЕТ:\s*(.+)/i);
+        if(qm && am){ q = qm[1].trim(); a = am[1].trim(); }
+      }
+    }
+    if(!q || !a){
+      feedback.textContent = 'Не получилось понять фразу. Используйте форму «вопрос => ответ».';
+      return;
+    }
+    const res = await addExample(q, a, '');
+    if(!res.ok){ say('consoleFeedback', res.error, false); return; }
+    document.getElementById('consoleInput').value = '';
+    say('consoleFeedback', 'Выучил: «'+q+'» → «'+a+'»', true);
+  });
+  document.getElementById('consoleInput').addEventListener('keydown', e=>{ if(e.key==='Enter') document.getElementById('consoleLearnBtn').click(); });
+
+  const augmentBtn = document.getElementById('augmentBtn');
+  augmentBtn.addEventListener('click', async ()=>{
+    const resHolderCheck = document.getElementById('augmentResult');
+    if(!can(MIN_TRAIN_ROLE)){ resHolderCheck.innerHTML = '<div class="ai-note">Нужна роль «стажёр» или выше.</div>'; return; }
+    const q = document.getElementById('trainQ').value.trim();
+    const a = document.getElementById('trainA').value.trim();
+    const resHolder = document.getElementById('augmentResult');
+    if(!q || !a){
+      resHolder.innerHTML = '<div class="ai-note">Сначала заполните вопрос и ответ слева.</div>';
+      return;
+    }
+    if(!sampleFn){
+      resHolder.innerHTML = '<div class="ai-note">ИИ-помощник сейчас недоступен в этом окне просмотра.</div>';
+      return;
+    }
+    const origLabel = augmentBtn.textContent;
+    augmentBtn.disabled = true;
+    augmentBtn.textContent = 'Думаю…';
+    const prompt = 'Дай 3 альтернативные короткие формулировки следующего вопроса на русском языке, '
+      + 'сохраняя тот же смысл (чтобы его можно было узнать, даже если его зададут другими словами). '
+      + 'Выведи каждую формулировку на отдельной строке, без номеров, кавычек и пояснений.\n\nВопрос: ' + q;
+    const text = await callSample(prompt);
+    augmentBtn.disabled = false;
+    augmentBtn.textContent = origLabel;
+    if(!text){
+      resHolder.innerHTML = '<div class="ai-note">ИИ-помощник сейчас недоступен.</div>';
+      return;
+    }
+    const lines = text.split('\n').map(l=>l.replace(/^[-*\d.\)\s"«»]+|["«»]+$/g,'').trim()).filter(Boolean).slice(0,5);
+    if(!lines.length){
+      resHolder.innerHTML = '<div class="ai-note">Не удалось разобрать ответ ИИ.</div>';
+      return;
+    }
+    resHolder.innerHTML = lines.map((l,i)=>
+      '<div class="ai-row"><span class="chip" style="flex:1 1 auto;min-width:0;white-space:normal">'+escapeHtml(l)+'</span>'
+      + '<button class="ghost" type="button" data-addphrase="'+i+'">+ добавить</button></div>'
+    ).join('');
+    resHolder.querySelectorAll('[data-addphrase]').forEach(delBtn=>{
+      delBtn.addEventListener('click', async ()=>{
+        const idx = Number(delBtn.getAttribute('data-addphrase'));
+        const tag = document.getElementById('trainTag').value.trim();
+        delBtn.disabled = true;
+        const res = await addExample(lines[idx], a, tag);
+        delBtn.textContent = res.ok ? 'добавлено' : res.error;
+      });
+    });
+  });
+
+  document.getElementById('exportJsonBtn').addEventListener('click', ()=> exportMemory('json'));
+  document.getElementById('exportCsvBtn').addEventListener('click', ()=> exportMemory('csv'));
+  document.getElementById('importBtn').addEventListener('click', ()=> document.getElementById('importFile').click());
+  document.getElementById('importFile').addEventListener('change', async e=>{
+    const f = e.target.files && e.target.files[0];
+    await importMemory(f);
+    e.target.value = '';
+  });
+  document.getElementById('loginPass').addEventListener('keydown', e=>{ if(e.key==='Enter') document.getElementById('loginBtn').click(); });
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape') document.getElementById('authModal').hidden = true; });
+  document.getElementById('authModal').addEventListener('click', e=>{ if(e.target.id==='authModal') e.target.hidden = true; });
+
+  document.getElementById('askBtn').addEventListener('click', ()=> runReasoning(document.getElementById('askInput').value));
+  document.getElementById('askInput').addEventListener('keydown', e=>{ if(e.key==='Enter') runReasoning(e.target.value); });
+  document.getElementById('trainBtn').addEventListener('click', async ()=>{
+    if(!can(MIN_TRAIN_ROLE)) return;
+    const q = document.getElementById('trainQ').value.trim();
+    const a = document.getElementById('trainA').value.trim();
+    const tag = document.getElementById('trainTag').value.trim();
+    if(!q || !a) return;
+    const btn = document.getElementById('trainBtn');
+    btn.disabled = true;
+    try{
+      const res = await addExample(q,a,tag);
+      if(!res.ok){ say('trainFeedback', res.error, false); return; }
+      document.getElementById('trainQ').value = '';
+      document.getElementById('trainA').value = '';
+      document.getElementById('trainTag').value = '';
+      say('trainFeedback', 'Пример добавлен: «'+q+'»', true);
+    } finally { btn.disabled = false; }
+  });
+
+  // ---------- init: try Supabase (shared), else local-only ----------
+  async function init(){
+    loadSession();
+    renderExamples();
+    updateRoleUI();
+    const banner = document.getElementById('modeBanner');
+    let connected = false;
+    if(sb){
+      connected = await loadExamplesFromSupabase();
+    }
+    if(connected){
+      sharedMode = true;
+      banner.hidden = false;
+      banner.textContent = 'Общий режим (Supabase): примеры и аккаунты видят и пополняют все, у кого есть эта страница и доступ к интернету.';
+      // periodic refresh so teammates' changes show up; skipped while the tab is in the background
+      setInterval(()=>{ if(!document.hidden) loadExamplesFromSupabase(); }, 20000);
+      document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) loadExamplesFromSupabase(); });
+    } else {
+      sharedMode = false;
+      examples = lsLoad();
+      banner.hidden = false;
+      banner.textContent = 'Локальный режим: ' + (sb ? dbErrorText(lastDbError) : 'не удалось подключиться к общей базе (Supabase)') + ' Примеры сохраняются только в этом браузере.';
+      renderExamples();
+    }
+    updateRoleUI();
+  }
+  init();
+})();
+</script>
+
+</body>
+</html>
